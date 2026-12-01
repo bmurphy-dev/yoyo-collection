@@ -18,6 +18,7 @@ let filters = {
   q: '', sort: 'brand', sortDir: 'asc',
   brands: [], compositions: [], conditions: [],
   material: '', status: '', retiredOnly: false, listed: false, favOnly: false, lentOut: false,
+  audit: '', // '' = off; 'any' or a group key = only yoyos missing those details (see audit.js)
   paidMin: null, paidMax: null, retailMin: null, retailMax: null, weightMin: null, weightMax: null,
 };
 let editingId = null;
@@ -481,6 +482,7 @@ function filteredYoyos() {
   if (filters.listed) list = list.filter((y) => isForSale(y.sale_status));
   if (filters.favOnly) list = list.filter((y) => y.favorite);
   if (filters.lentOut) list = list.filter((y) => lentTo(y));
+  if (filters.audit && isOwnerState) list = list.filter((y) => auditMissing(y, filters.audit).length);
   const inRange = (val, min, max) =>
     (min == null || (val != null && val >= min)) && (max == null || (val != null && val <= max));
   if (filters.paidMin != null || filters.paidMax != null) list = list.filter((y) => inRange(y.paid, filters.paidMin, filters.paidMax));
@@ -495,6 +497,7 @@ function filteredYoyos() {
     let r;
     if (DAY_KEYS.has(key)) { if ((r = cmpDays(av, bv, flip))) return r; }
     else if (key === 'favorite' || key === 'in_hand') r = (av ? 1 : 0) - (bv ? 1 : 0);
+    else if (key === 'audit_missing') r = auditMissing(a, filters.audit).length - auditMissing(b, filters.audit).length;
     else if (numeric) r = cmpNum(av ?? -Infinity, bv ?? -Infinity); // -Infinity - -Infinity would be NaN
     else r = String(av || '').localeCompare(String(bv || ''));
     if (r === 0 && key !== 'brand') r = String(a.brand || '').localeCompare(String(b.brand || ''));
@@ -516,7 +519,7 @@ function setSort(key) {
 // ---- Master render ----
 function filtersActive() {
   return !!(filters.q || filters.brands.length || filters.compositions.length || filters.conditions.length ||
-    filters.material || filters.status || filters.retiredOnly || filters.listed || filters.favOnly || filters.lentOut ||
+    filters.material || filters.status || filters.retiredOnly || filters.listed || filters.favOnly || filters.lentOut || filters.audit ||
     filters.paidMin != null || filters.paidMax != null || filters.retailMin != null || filters.retailMax != null ||
     filters.weightMin != null || filters.weightMax != null);
 }
@@ -531,6 +534,7 @@ function activeFilterCount() {
   if (filters.listed) n++;
   if (filters.favOnly) n++;
   if (filters.lentOut) n++;
+  if (filters.audit) n++;
   if (filters.paidMin != null || filters.paidMax != null) n++;
   if (filters.retailMin != null || filters.retailMax != null) n++;
   if (filters.weightMin != null || filters.weightMax != null) n++;
@@ -544,6 +548,7 @@ function activeFilterCount() {
 function render() {
   const all = filteredYoyos();
   renderStats(all);
+  renderAuditBar();
   $('#clearFilters').classList.toggle('hidden', !filtersActive());
   renderActiveFilters();
   updateFilterCount();
@@ -860,7 +865,10 @@ function tileHTML(y) {
 // (when "Edit cells" is on) inline-editable cells.
 function renderRows(items) {
   grid.className = 'table-wrap';
-  const cols = view.fields
+  // Audit swaps the chosen columns for the details it is checking, adds a
+  // "Missing" column, and marks each empty cell (see audit.js).
+  const auditing = !!filters.audit && isOwnerState;
+  const cols = (auditing ? auditColumnKeys(filters.audit) : view.fields)
     .filter((k) => isOwnerState || !SENSITIVE.has(k))
     .map((k) => FIELD_BY_KEY[k]).filter(Boolean);
   const editable = listEditMode && canEditState;
@@ -876,6 +884,7 @@ function renderRows(items) {
     '<th class="col-photo"></th>' +
     th('brand', 'Brand') +
     th('model', 'Model') +
+    (auditing ? th('audit_missing', 'Missing') : '') +
     cols.map(thCol).join('');
 
   // Built-in cells carry data-edit whenever the owner can edit, so they're
@@ -889,14 +898,17 @@ function renderRows(items) {
     const thumb = y.photos[0]
       ? `<img class="row-thumb" src="${esc(y.photos[0].thumbUrl || y.photos[0].url)}" alt="" loading="lazy" decoding="async" data-fallback="${esc(y.photos[0].url)}" />`
       : '<span class="row-thumb placeholder"></span>';
-    const cells = cols.map((c) => cell(y, c.key, esc(fmtField(c.key, valueOf(y, c.key))), c.num ? 'num' : '')).join('');
+    const missing = auditing ? auditMissing(y, filters.audit) : [];
+    const gap = (key) => (missing.includes(key) ? ' audit-gap' : '');
+    const cells = cols.map((c) => cell(y, c.key, esc(fmtField(c.key, valueOf(y, c.key))), (c.num ? 'num' : '') + gap(c.key))).join('');
     const selCell = canEditState ? `<td class="col-sel"><span class="sel-box ${selectedIds.has(y.id) ? 'checked' : ''}" data-sel="${y.id}"></span></td>` : '';
     return `
       <tr data-id="${y.id}" class="${selectedIds.has(y.id) ? 'selected' : ''}">
         ${selCell}
         <td class="col-photo">${thumb}</td>
-        ${cell(y, 'brand', `${esc(y.brand)}${y.favorite ? ` <span class="row-fav">${SVG.star}</span>` : ''}`)}
-        ${cell(y, 'model', `${esc(y.model)}${isOwnerState && !y.in_hand ? ' <span class="row-order">on order</span>' : ''}`)}
+        ${cell(y, 'brand', `${esc(y.brand)}${y.favorite ? ` <span class="row-fav">${SVG.star}</span>` : ''}`, gap('brand'))}
+        ${cell(y, 'model', `${esc(y.model)}${isOwnerState && !y.in_hand ? ' <span class="row-order">on order</span>' : ''}`, gap('model'))}
+        ${auditing ? `<td class="audit-missing">${auditTagsHTML(missing)}</td>` : ''}
         ${cells}
       </tr>`;
   }).join('');
@@ -928,8 +940,10 @@ function renderRows(items) {
   );
   // Drag a configurable header to reorder columns (desktop). Hidden (SENSITIVE)
   // keys aren't shown as columns, so keep them parked after the visible order.
+  // (Not while auditing: its columns are fixed, and saving their order would
+  // overwrite the owner's own column choice.)
   const visibleKeys = cols.map((c) => c.key);
-  wireHeaderReorder([...grid.querySelectorAll('th.col-th')], {
+  if (!auditing) wireHeaderReorder([...grid.querySelectorAll('th.col-th')], {
     fields: visibleKeys,
     onChange: (nextVisible) => {
       const hidden = view.fields.filter((k) => !visibleKeys.includes(k));
@@ -1210,7 +1224,9 @@ function buildViewsPanel(page) {
   const panel = $(`#${page}ViewsPanel`);
   if (!panel) return;
   const list = savedViews[page] || [];
+  // The Collection's menu opens with the built-in Audit views (see audit.js).
   panel.innerHTML =
+    (page === 'collection' ? auditViewsHTML() : '') +
     `<div class="popover-head">Saved views</div>` +
     (list.length
       ? list.map((v, i) => `<div class="view-item">
@@ -1219,6 +1235,10 @@ function buildViewsPanel(page) {
         </div>`).join('')
       : `<div class="pop-empty">No saved views yet.</div>`) +
     `<div class="popover-foot"><button type="button" class="link-btn" data-viewsave>＋ Save current view…</button></div>`;
+  panel.querySelectorAll('[data-auditview]').forEach((b) => b.addEventListener('click', () => {
+    panel.classList.add('hidden');
+    if (filters.audit === b.dataset.auditview) leaveAudit(); else enterAudit(b.dataset.auditview);
+  }));
   panel.querySelectorAll('[data-viewapply]').forEach((b) => b.addEventListener('click', () => {
     panel.classList.add('hidden');
     LEDGER_PAGES[page].apply(list[Number(b.dataset.viewapply)].state);
@@ -1664,7 +1684,7 @@ function setListEdit(on) {
 // fields — those need the full edit form).
 function editableKeys() {
   return new Set(['brand', 'model', 'color', 'body_material', 'composition', 'condition',
-    'bearing_size', 'response_type', 'release_date', 'tracking', 'eta',
+    'bearing_size', 'response_type', 'release_date', 'tracking', 'eta', 'purchase_date', 'seller',
     'retail', 'paid', 'weight_g', 'diameter_mm', 'width_mm', 'gap_mm',
     'in_hand', 'favorite', 'retired']);
 }
@@ -1705,8 +1725,11 @@ function startCellEdit(td, id, key) {
         .map((o) => `<option value="${esc(o)}" ${String(o) === String(cur) ? 'selected' : ''}>${esc(o)}</option>`).join('');
   } else {
     editor = document.createElement('input');
-    editor.type = NUMERIC_KEYS.has(key) || FIELD_BY_KEY[key]?.num ? 'number' : 'text';
-    editor.value = cur;
+    // A calendar day gets the browser's date picker, which hands back
+    // YYYY-MM-DD; a stored day it can't show (free text) stays editable as text.
+    const asDate = key === 'purchase_date' && (!cur || toDateInputValue(cur));
+    editor.type = asDate ? 'date' : NUMERIC_KEYS.has(key) || FIELD_BY_KEY[key]?.num ? 'number' : 'text';
+    editor.value = asDate ? toDateInputValue(cur) : cur;
   }
   editor.className = 'cell-editor';
   td.innerHTML = '';
@@ -3193,9 +3216,10 @@ function renderInsights() {
   const chartGrid = (compCard || priceCard) ? `<div class="chart-grid">${compCard}${priceCard}</div>` : '';
 
   const note = !admin ? `<div class="insight-note">${SVG.lock}<span>Log in to see value, savings, and spending insights.</span></div>` : '';
-  wrap.innerHTML = `${yotdHTML(owned)}<div class="metric-dials">${metrics}</div>${note}${avgSpecsHTML(owned)}${standoutsHTML}${throwInsightsHTML(owned)}${chartGrid}${brandChart}${spendChart}`;
+  wrap.innerHTML = `${yotdHTML(owned)}<div class="metric-dials">${metrics}</div>${note}${auditNoteHTML()}${avgSpecsHTML(owned)}${standoutsHTML}${throwInsightsHTML(owned)}${chartGrid}${brandChart}${spendChart}`;
   wrap.querySelectorAll('[data-arr]').forEach((el) => el.addEventListener('click', () => openDetail(Number(el.dataset.arr))));
   wireThrowInsights(wrap);
+  wrap.querySelector('[data-audit-open]')?.addEventListener('click', () => enterAudit());
 }
 
 // ---- Detail (read-only) modal ----
@@ -4703,6 +4727,7 @@ wireSaleControlsOnce();
 
 // Resets every filter (search, checkboxes, ranges) back to defaults.
 function clearAllFilters() {
+  leaveAudit(false);
   filters.q = '';
   filters.brands = []; filters.compositions = []; filters.conditions = [];
   filters.material = ''; filters.status = ''; filters.retiredOnly = false; filters.listed = false; filters.favOnly = false; filters.lentOut = false;
@@ -4819,6 +4844,7 @@ function renderActiveFilters() {
   if (filters.listed) add('Listed', () => { filters.listed = false; });
   if (filters.favOnly) add('Favorites', () => { filters.favOnly = false; });
   if (filters.lentOut) add('Lent out', () => { filters.lentOut = false; });
+  if (filters.audit) add(`Audit: ${auditScopeLabel(filters.audit)}`, () => leaveAudit(false));
   const rangeLabel = (name, min, max, fmt = (v) => v) =>
     min != null && max != null ? `${name} ${fmt(min)}–${fmt(max)}` : min != null ? `${name} ≥ ${fmt(min)}` : `${name} ≤ ${fmt(max)}`;
   if (filters.paidMin != null || filters.paidMax != null) add(rangeLabel('Paid', filters.paidMin, filters.paidMax, (v) => '$' + v), () => { filters.paidMin = filters.paidMax = null; });
