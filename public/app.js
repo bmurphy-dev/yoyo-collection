@@ -3197,7 +3197,6 @@ function renderInsights() {
   const note = !admin ? `<div class="insight-note">${SVG.lock}<span>Log in to see value, savings, and spending insights.</span></div>` : '';
   wrap.innerHTML = `${yotdHTML(owned)}<div class="metric-dials">${metrics}</div>${note}${auditNoteHTML()}${avgSpecsHTML(owned)}${standoutsHTML}${chartGrid}${brandChart}${spendChart}`;
   wrap.querySelectorAll('[data-arr]').forEach((el) => el.addEventListener('click', () => openDetail(Number(el.dataset.arr))));
-  wrap.querySelector('[data-audit-open]')?.addEventListener('click', () => enterAudit());
 }
 
 // ---- Detail (read-only) modal ----
