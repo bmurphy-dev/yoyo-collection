@@ -6,10 +6,9 @@ changes app behavior gets an entry — newest first.
 ## 2026-12-01
 - **Audit.** The Ledger's **Views** menu now opens with built-in Audit views
   (owner-only) that list the yoyos missing key details, with a count beside
-  each and a total on the Views button. Insights skips a yoyo wherever a value
-  it needs is blank, so gaps make its totals and averages smaller than they
-  should be; an Insights note now says how many yoyos that affects and links
-  to the Audit.
+  each. Insights skips a yoyo wherever a value it needs is blank, so gaps make
+  its totals and averages smaller than they should be; an Insights note now
+  shows how many yoyos each Audit view would list, each a button into it.
   - Checked details: **Overview** (brand, model, color, composition, body
     material, condition), **Specs** (weight, diameter, width, gap, bearing,
     response), **Pricing** (retail, paid), **Acquisition** (purchase date,

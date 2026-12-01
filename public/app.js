@@ -3219,7 +3219,6 @@ function renderInsights() {
   wrap.innerHTML = `${yotdHTML(owned)}<div class="metric-dials">${metrics}</div>${note}${auditNoteHTML()}${avgSpecsHTML(owned)}${standoutsHTML}${throwInsightsHTML(owned)}${chartGrid}${brandChart}${spendChart}`;
   wrap.querySelectorAll('[data-arr]').forEach((el) => el.addEventListener('click', () => openDetail(Number(el.dataset.arr))));
   wireThrowInsights(wrap);
-  wrap.querySelector('[data-audit-open]')?.addEventListener('click', () => enterAudit());
 }
 
 // ---- Detail (read-only) modal ----
