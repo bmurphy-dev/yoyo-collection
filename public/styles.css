@@ -1810,8 +1810,7 @@ button.tw-day:hover { background: var(--accent-mid); }
   .throw-weeks { grid-template-rows: repeat(7, 13px); grid-auto-columns: minmax(13px, 1fr); }
 }
 
-/* ============================================================
-   Audit — the Ledger filtered to yoyos missing key details (audit.js)
+/* =====================================================   Audit — the Ledger filtered to yoyos missing key details (audit.js)
    ============================================================ */
 .audit-view { display: flex; justify-content: space-between; align-items: center; gap: 14px; width: 100%; }
 .audit-view.active { font-weight: 650; color: var(--accent-deep); }
@@ -1873,3 +1872,5 @@ button.tw-day:hover { background: var(--accent-mid); }
 .fill-progress.indeterminate > div { width: 35% !important; animation: fillSlide 1.4s ease-in-out infinite; }
 @keyframes fillSlide { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
 @media (prefers-reduced-motion: reduce) { .fill-spinner, .fill-progress.indeterminate > div { animation: none; } .fill-progress.indeterminate > div { width: 100% !important; opacity: 0.4; } }
+=======
+.tl-link { display: inline-block; margin-top: 3px; font-size: 0.78rem; color: var(--muted); word-break: break-all; }
